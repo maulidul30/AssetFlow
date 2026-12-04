@@ -12,13 +12,6 @@ use App\Http\Controllers\Api\AuditLogController;
 
 Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login']);
-// Semua user yang login bisa melihat
-Route::get('/categories', [CategoryController::class, 'index']);
-Route::get('/categories/{category}', [CategoryController::class, 'show']);
-
-Route::get('/assets', [AssetController::class, 'index']);
-Route::get('/assets/{asset}', [AssetController::class, 'show']);
-
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/user', function (Request $request) {
@@ -26,12 +19,21 @@ Route::middleware('auth:sanctum')->group(function () {
     })->middleware('auth:sanctum');
 
     Route::post('/logout', [AuthController::class, 'logout']);
-    // Khusus Admin
-    Route::apiResource('categories', CategoryController::class)
-        ->except(['index', 'show']);
+    // Semua user yang login bisa melihat
+    Route::get('/categories', [CategoryController::class, 'index']);
+    Route::get('/categories/{category}', [CategoryController::class, 'show']);
 
-    Route::apiResource('assets', AssetController::class)
-        ->except(['index', 'show']);
+    Route::get('/assets', [AssetController::class, 'index']);
+    Route::get('/assets/{asset}', [AssetController::class, 'show']);
+
+    // Khusus Admin
+    Route::middleware('admin')->group(function () {
+        Route::apiResource('categories', CategoryController::class)
+            ->except(['index', 'show']);
+
+        Route::apiResource('assets', AssetController::class)
+            ->except(['index', 'show']);
+    });
     Route::apiResource('borrowings', BorrowingController::class)
     ->only(['index', 'store', 'show']);
     Route::patch('/borrowings/{borrowing}/approve', [BorrowingController::class, 'approve'])
