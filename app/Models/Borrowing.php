@@ -7,14 +7,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Borrowing extends Model
 {
-    protected $fillable= [
-        'user_id',
+    protected $fillable = [
         'asset_id',
-        'approved_by',
-        'returned_by',
-        'borrowed_at',
         'due_date',
-        'returned_at',
         'status',
     ];
 

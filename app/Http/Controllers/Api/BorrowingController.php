@@ -28,8 +28,7 @@ class BorrowingController extends Controller
                 return null;
             }
 
-            return Borrowing::create([
-                'user_id' => $request->user()->id,
+            return $request->user()->borrowings()->create([
                 'asset_id' => $asset->id,
                 'due_date' => $validated['due_date'],
                 'status' => 'pending',
