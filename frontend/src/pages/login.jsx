@@ -2,12 +2,14 @@
 import { Boxes, ShieldCheck, ArrowRight, LockKeyhole, Mail } from 'lucide-react'
 import { useState } from 'react'
 import api from '../services/api'
+import { useNavigate } from 'react-router-dom'
 
 function Login() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const navigate = useNavigate()
 
   const handleLogin = async (e) => {
     e.preventDefault()
@@ -15,10 +17,33 @@ function Login() {
     setError('')
 
     try {
-      const response = await api.post('/login', { email, password })
-      console.log(response.data)
+      const response = await api.post('/login', {
+        email,
+        password,
+      })
+
+      console.log('LOGIN RESPONSE:', response.data)
+
+      const { token, user } = response.data.data
+
+      console.log('USER:', user)
+      console.log('ROLE:', user.role)
+
+      localStorage.setItem('token', token)
+      localStorage.setItem('user', JSON.stringify(user))
+
+      if (user.role === 'admin') {
+        console.log('Navigasi ke Dashboard Admin')
+        navigate('/dashboard')
+      } else {
+        console.log('Navigasi ke Dashboard Staff')
+        navigate('/staff/dashboard')
+      }
     } catch (err) {
-      setError(err.response?.data?.message || 'Login failed. Please try again.')
+      console.error('LOGIN ERROR:', err)
+      setError(
+        err.response?.data?.message || 'Login failed. Please try again.'
+      )
     } finally {
       setLoading(false)
     }

@@ -26,14 +26,22 @@ class AssetController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'asset_code' => 'required|string|max:50|unique:assets,asset_code',
             'name' => 'required|string|max:255',
             'condition' => ['required', Rule::in(['good', 'damaged', 'poor'])],
             'category_id' => 'required|exists:categories,id',
         ]);
 
+        $lastAsset = Asset::orderByDesc('id')->first();
+
+        $nextNumber = $lastAsset
+            ? ((int) substr($lastAsset->asset_code, 4)) + 1
+            : 1;
+
+        $assetCode = 'AST-' . str_pad($nextNumber, 3, '0', STR_PAD_LEFT);
+
         $asset = Asset::create([
             ...$validated,
+            'asset_code' => $assetCode,
             'status' => 'available',
         ]);
 

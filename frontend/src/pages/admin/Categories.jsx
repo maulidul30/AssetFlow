@@ -1,4 +1,5 @@
-
+import { useEffect, useState } from 'react'
+import api from '../../services/api'
 import {
   Plus,
   Search,
@@ -10,52 +11,127 @@ import {
   ChevronLeft,
   ChevronRight,
   Package,
+  Trash2,
 } from 'lucide-react'
 
-const categories = [
-  {
-    name: 'Laptop',
-    description: 'Portable computers and notebooks',
-    icon: Laptop,
-    totalAssets: 45,
-    color: 'bg-blue-50 text-blue-600',
-    createdAt: 'Nov 12, 2026',
-  },
-  {
-    name: 'Monitor',
-    description: 'Desktop monitors and displays',
-    icon: Monitor,
-    totalAssets: 32,
-    color: 'bg-violet-50 text-violet-600',
-    createdAt: 'Nov 14, 2026',
-  },
-  {
-    name: 'Printer',
-    description: 'Printers and scanning devices',
-    icon: Printer,
-    totalAssets: 18,
-    color: 'bg-amber-50 text-amber-600',
-    createdAt: 'Nov 18, 2026',
-  },
-  {
-    name: 'Mobile Devices',
-    description: 'Smartphones and tablets',
-    icon: Smartphone,
-    totalAssets: 27,
-    color: 'bg-emerald-50 text-emerald-600',
-    createdAt: 'Nov 20, 2026',
-  },
-  {
-    name: 'Accessories',
-    description: 'Keyboards, mice, and other peripherals',
-    icon: Package,
-    totalAssets: 64,
-    color: 'bg-pink-50 text-pink-600',
-    createdAt: 'Nov 22, 2026',
-  },
-]
-
 function Categories() {
+  const [categoryData, setCategoryData] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [fetchError, setFetchError] = useState('')
+  const [search, setSearch] = useState('')
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false)
+
+  const [newCategory, setNewCategory] = useState({
+    name: '',
+  })
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false)
+  const [editingCategory, setEditingCategory] = useState(null)
+
+  const handleEditClick = (category) => {
+    setEditingCategory({
+      id: category.id,
+      name: category.name,
+    })
+
+    setIsEditModalOpen(true)
+  }
+
+  const handleDeleteCategory = async (category) => {
+    const confirmed = window.confirm(
+      `Apakah kamu yakin ingin menghapus kategori "${category.name}"?`
+    )
+
+    if (!confirmed) return
+
+    try {
+      await api.delete(`/categories/${category.id}`)
+
+      setCategoryData((prev) =>
+        prev.filter((item) => item.id !== category.id)
+      )
+    } catch (error) {
+      console.error('DELETE CATEGORY ERROR:', error)
+      alert(error.response?.data?.message || 'Gagal menghapus kategori.')
+    }
+  }
+
+  const handleUpdateCategory = async (e) => {
+    e.preventDefault()
+
+    try {
+      const response = await api.put(
+        `/categories/${editingCategory.id}`,
+        {
+          name: editingCategory.name.trim(),
+        }
+      )
+
+      const updatedCategory = response.data.data
+
+      setCategoryData((prev) =>
+        prev.map((category) =>
+          category.id === updatedCategory.id
+            ? updatedCategory
+            : category
+        )
+      )
+
+      setIsEditModalOpen(false)
+      setEditingCategory(null)
+    } catch (error) {
+      console.error('UPDATE CATEGORY ERROR:', error)
+      alert(error.response?.data?.message || 'Gagal memperbarui kategori.')
+    }
+  }
+
+  const handleAddCategory = async (e) => {
+    e.preventDefault()
+
+    try {
+      const response = await api.post('/categories', {
+        name: newCategory.name.trim(),
+      })
+
+      const newItem = response.data.data
+
+      setCategoryData((prev) => [newItem, ...prev])
+
+      setNewCategory({ name: '' })
+      setIsAddModalOpen(false)
+    } catch (error) {
+      console.error('ADD CATEGORY ERROR:', error)
+      alert(error.response?.data?.message || 'Gagal menambahkan kategori.')
+    }
+  }
+
+  useEffect(() => {
+    const fetchCategories = async () => {
+      try {
+        const response = await api.get('/categories')
+        setCategoryData(response.data.data)
+      } catch (error) {
+        console.error('FETCH CATEGORIES ERROR:', error)
+        setFetchError('Gagal memuat kategori.')
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchCategories()
+  }, [])
+
+  const mostUsedCategory = categoryData.reduce(
+    (top, category) =>
+      !top || Number(category.assets_count) > Number(top.assets_count)
+        ? category
+        : top,
+    null
+  )
+
+  const filteredCategories = categoryData.filter((category) =>
+    category.name.toLowerCase().includes(search.toLowerCase())
+  )
+
   return (
     <div className="space-y-7">
 
@@ -70,7 +146,9 @@ function Categories() {
           </p>
         </div>
 
-        <button className="flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700">
+        <button onClick={() => setIsAddModalOpen(true)} 
+          className="flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700"
+        >
           <Plus size={18} />
           Add Category
         </button>
@@ -87,7 +165,9 @@ function Categories() {
               Total Categories
             </p>
           </div>
-          <h2 className="mt-5 text-3xl font-bold text-slate-900">8</h2>
+          <h2 className="mt-5 text-3xl font-bold text-slate-900">
+            {categoryData.length}
+          </h2>
           <p className="mt-1 text-xs text-slate-400">
             Registered asset categories
           </p>
@@ -102,9 +182,11 @@ function Categories() {
               Most Used Category
             </p>
           </div>
-          <h2 className="mt-5 text-3xl font-bold text-slate-900">Accessories</h2>
+          <h2 className="mt-5 text-3xl font-bold text-slate-900">
+            {mostUsedCategory?.name ?? '—'}
+          </h2>
           <p className="mt-1 text-xs text-slate-400">
-            64 registered assets
+            {mostUsedCategory?.assets_count ?? 0} registered assets
           </p>
         </div>
 
@@ -117,7 +199,12 @@ function Categories() {
               Total Registered Assets
             </p>
           </div>
-          <h2 className="mt-5 text-3xl font-bold text-slate-900">186</h2>
+          <h2 className="mt-5 text-3xl font-bold text-slate-900">
+            {categoryData.reduce(
+              (total, category) => total + Number(category.assets_count ?? 0),
+              0
+            )}
+          </h2>
           <p className="mt-1 text-xs text-slate-400">
             Across all categories
           </p>
@@ -146,6 +233,8 @@ function Categories() {
               type="text"
               placeholder="Search categories..."
               className="w-60 rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-4 text-sm outline-none transition focus:border-blue-400"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
             />
           </div>
         </div>
@@ -163,44 +252,53 @@ function Categories() {
             </thead>
 
             <tbody className="divide-y divide-slate-100">
-              {categories.map((category) => {
-                const Icon = category.icon
-
-                return (
-                  <tr key={category.name} className="transition hover:bg-slate-50">
-                    <td className="whitespace-nowrap px-6 py-4">
-                      <div className="flex items-center gap-3">
-                        <div className={`rounded-xl p-2.5 ${category.color}`}>
-                          <Icon size={20} />
-                        </div>
-                        <span className="font-semibold text-slate-800">
-                          {category.name}
-                        </span>
-                      </div>
-                    </td>
-
-                    <td className="whitespace-nowrap px-6 py-4 text-slate-500">
-                      {category.description}
-                    </td>
-
-                    <td className="whitespace-nowrap px-6 py-4">
-                      <span className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700">
-                        {category.totalAssets} Assets
-                      </span>
-                    </td>
-
-                    <td className="whitespace-nowrap px-6 py-4 text-slate-500">
-                      {category.createdAt}
-                    </td>
-
-                    <td className="whitespace-nowrap px-6 py-4 text-right">
-                      <button className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">
+              {loading ? (
+                <tr>
+                  <td colSpan={5} className="px-6 py-4">
+                    Loading categories...
+                  </td>
+                </tr>
+              ) : fetchError ? (
+                <tr>
+                  <td colSpan={5} className="px-6 py-4 text-red-600">
+                    {fetchError}
+                  </td>
+                </tr>
+              ) : filteredCategories.map((category) => (
+                <tr key={category.id} className="hover:bg-slate-50">
+                  <td className="px-6 py-4 font-semibold text-slate-800">
+                    {category.name}
+                  </td>
+                  <td className="px-6 py-4 text-slate-500">—</td>
+                  <td className="px-6 py-4">
+                    {category.assets_count} Assets
+                  </td>
+                  <td className="px-6 py-4 text-slate-500">
+                    {category.created_at
+                      ? new Date(category.created_at).toLocaleDateString('id-ID')
+                      : '—'}
+                  </td>
+                  <td className="whitespace-nowrap px-6 py-4 text-right">
+                    <div className="flex items-center justify-end gap-1">
+                      <button
+                        onClick={() => handleEditClick(category)}
+                        className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                        title="Edit Category"
+                      >
                         <MoreHorizontal size={19} />
                       </button>
-                    </td>
-                  </tr>
-                )
-              })}
+
+                      <button
+                        onClick={() => handleDeleteCategory(category)}
+                        className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                        title="Delete Category"
+                      >
+                        <Trash2 size={19} />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
@@ -230,6 +328,130 @@ function Categories() {
           </div>
         </div>
       </section>
+
+      {isAddModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
+            <div className="mb-6 flex items-center justify-between">
+              <div>
+                <h2 className="text-xl font-bold text-slate-900">
+                  Add Category
+                </h2>
+                <p className="mt-1 text-sm text-slate-500">
+                  Create a new asset category.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setIsAddModalOpen(false)}
+                className="rounded-lg px-3 py-1 text-2xl text-slate-400 hover:bg-slate-100"
+              >
+                ×
+              </button>
+            </div>
+
+            <form onSubmit={handleAddCategory} className="space-y-4">
+              <div>
+                <label className="mb-2 block text-sm font-medium text-slate-700">
+                  Category Name
+                </label>
+                <input
+                  required
+                  type="text"
+                  value={newCategory.name}
+                  onChange={(e) =>
+                    setNewCategory({ name: e.target.value })
+                  }
+                  placeholder="e.g. Laptop"
+                  className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-blue-500"
+                />
+              </div>
+
+              <div className="flex justify-end gap-3 pt-4">
+                <button
+                  type="button"
+                  onClick={() => setIsAddModalOpen(false)}
+                  className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-600 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+
+                <button
+                  type="submit"
+                  className="rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700"
+                >
+                  Save Category
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {isEditModalOpen && editingCategory && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
+            <div className="mb-6 flex items-center justify-between">
+              <div>
+                <h2 className="text-xl font-bold text-slate-900">
+                  Edit Category
+                </h2>
+                <p className="mt-1 text-sm text-slate-500">
+                  Update category information.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setIsEditModalOpen(false)}
+                className="rounded-lg px-3 py-1 text-2xl text-slate-400 hover:bg-slate-100"
+              >
+                ×
+              </button>
+            </div>
+
+            <form onSubmit={handleUpdateCategory} className="space-y-4">
+              <div>
+                <label className="mb-2 block text-sm font-medium text-slate-700">
+                  Category Name
+                </label>
+
+                <input
+                  required
+                  type="text"
+                  value={editingCategory.name}
+                  onChange={(e) =>
+                    setEditingCategory({
+                      ...editingCategory,
+                      name: e.target.value,
+                    })
+                  }
+                  className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-blue-500"
+                />
+              </div>
+
+              <div className="flex justify-end gap-3 pt-4">
+                <button
+                  type="button"
+                  onClick={() => setIsEditModalOpen(false)}
+                  className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-600 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+
+                <button
+                  type="submit"
+                  className="rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700"
+                >
+                  Save Changes
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
     </div>
   )
 }

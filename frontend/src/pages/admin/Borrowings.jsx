@@ -1,4 +1,5 @@
-
+import { useEffect, useState } from 'react'
+import api from '../../services/api'
 import {
   Search,
   Filter,
@@ -6,13 +7,11 @@ import {
   Clock,
   CheckCircle2,
   RotateCcw,
-  MoreHorizontal,
-  ChevronLeft,
-  ChevronRight,
-  CalendarDays,
+  Check,
+  X,
 } from 'lucide-react'
 
-const borrowings = [
+const initialBorrowings = [
   {
     id: 'BRW-001',
     asset: 'MacBook Pro 14"',
@@ -75,85 +74,171 @@ const borrowings = [
   },
 ]
 
-const summary = [
-  {
-    title: 'Total Requests',
-    value: '156',
-    icon: ClipboardList,
-    color: 'bg-blue-50 text-blue-600',
-  },
-  {
-    title: 'Pending Approval',
-    value: '12',
-    icon: Clock,
-    color: 'bg-amber-50 text-amber-600',
-  },
-  {
-    title: 'Currently Borrowed',
-    value: '36',
-    icon: RotateCcw,
-    color: 'bg-violet-50 text-violet-600',
-  },
-  {
-    title: 'Returned',
-    value: '108',
-    icon: CheckCircle2,
-    color: 'bg-emerald-50 text-emerald-600',
-  },
-]
+const statusColors = {
+  Pending: 'bg-amber-50 text-amber-700',
+  Borrowed: 'bg-blue-50 text-blue-700',
+  'Return Requested': 'bg-violet-50 text-violet-700',
+  Returned: 'bg-emerald-50 text-emerald-700',
+  Rejected: 'bg-red-50 text-red-700',
+}
+
+const formatStatus = (status) =>
+  (status ?? '')
+    .replaceAll('_', ' ')
+    .replace(/\b\w/g, (char) => char.toUpperCase())
 
 function Borrowings() {
-  return (
-    <div className="space-y-7">
+  const [borrowings, setBorrowings] = useState([])
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState('All')
+  const [loading, setLoading] = useState(true)
+  const [isUpdating, setIsUpdating] = useState(false)
+  const [fetchError, setFetchError] = useState('')
 
-      {/* Heading */}
-      <section className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            Borrowings Management
-          </h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Track and manage all company asset borrowing requests.
+  const updateStatus = async (id, action) => {
+    setIsUpdating(true)
+    try {
+      let endpoint = ''
+
+      if (action === 'approve') {
+        endpoint = `/borrowings/${id}/approve`
+      } else if (action === 'reject') {
+        endpoint = `/borrowings/${id}/reject`
+      } else if (action === 'confirm-return') {
+        endpoint = `/borrowings/${id}/confirm-return`
+      }
+
+      await api.patch(endpoint)
+
+      const response = await api.get('/borrowings')
+      setBorrowings(response.data.data)
+    } catch (error) {
+      console.error('Gagal memperbarui peminjaman:', error)
+      alert(error.response?.data?.message ?? 'Gagal memperbarui status peminjaman.')
+    } finally {
+      setIsUpdating(false)
+    }
+  }
+
+  const summary = [
+    {
+      title: 'Total Requests',
+      value: borrowings.length,
+      icon: ClipboardList,
+      color: 'bg-blue-50 text-blue-600',
+    },
+    {
+      title: 'Pending Approval',
+      value: borrowings.filter((item) => item.status === 'pending').length,
+      icon: Clock,
+      color: 'bg-amber-50 text-amber-600',
+    },
+    {
+      title: 'Currently Borrowed',
+      value: borrowings.filter((item) =>
+        ['borrowed', 'return_requested'].includes(item.status)
+      ).length,
+      icon: RotateCcw,
+      color: 'bg-violet-50 text-violet-600',
+    },
+    {
+      title: 'Returned',
+      value: borrowings.filter((item) => item.status === 'returned').length,
+      icon: CheckCircle2,
+      color: 'bg-emerald-50 text-emerald-600',
+    },
+  ]
+
+  const keyword = search.trim().toLowerCase()
+
+  const filteredBorrowings = borrowings.filter((item) => {
+    const matchesSearch = [
+      String(item.id),
+      item.asset?.name ?? '',
+      item.asset?.asset_code ?? '',
+      item.user?.name ?? '',
+      item.user?.email ?? '',
+    ].some((value) => value.toLowerCase().includes(keyword))
+
+    const statusLabel = (item.status ?? '')
+      .replaceAll('_', ' ')
+      .replace(/\b\w/g, (char) => char.toUpperCase())
+
+    return matchesSearch &&
+      (statusFilter === 'All' || statusLabel === statusFilter)
+  })
+
+  useEffect(() => {
+    const fetchBorrowings = async () => {
+      try {
+        const response = await api.get('/borrowings')
+        setBorrowings(response.data.data)
+      } catch (error) {
+        console.error('Gagal mengambil data:', error)
+        setFetchError('Gagal memuat data peminjaman.')
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchBorrowings()
+  }, [])
+
+  if (loading) {
+    return (
+      <div className="flex min-h-[400px] items-center justify-center">
+        <div className="text-center">
+          <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-blue-100 border-t-blue-600" />
+          <p className="mt-4 text-sm text-slate-500">
+            Loading borrowings...
           </p>
         </div>
+      </div>
+    )
+  }
 
-        <button className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-600 hover:bg-slate-50">
-          <CalendarDays size={17} />
-          December 2026
-        </button>
+  if (fetchError) {
+    return (
+      <div className="rounded-xl border border-red-200 bg-red-50 p-6 text-center">
+        <p className="font-semibold text-red-700">{fetchError}</p>
+        <p className="mt-2 text-sm text-red-500">
+          Silakan refresh halaman atau coba beberapa saat lagi.
+        </p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-7">
+      <section>
+        <h1 className="text-2xl font-bold text-slate-900">
+          Borrowings Management
+        </h1>
+        <p className="mt-1 text-sm text-slate-500">
+          Track and manage all company asset borrowing requests.
+        </p>
       </section>
 
-      {/* Summary Cards */}
       <section className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        {summary.map((item) => {
-          const Icon = item.icon
-
-          return (
-            <div
-              key={item.title}
-              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
-            >
-              <div className="flex items-center justify-between">
-                <div className={`rounded-xl p-3 ${item.color}`}>
-                  <Icon size={22} />
-                </div>
-                <MoreHorizontal size={20} className="text-slate-400" />
-              </div>
-
-              <p className="mt-5 text-sm font-medium text-slate-500">
-                {item.title}
-              </p>
-              <h2 className="mt-1 text-3xl font-bold text-slate-900">
-                {item.value}
-              </h2>
+        {summary.map(({ title, value, icon: Icon, color }) => (
+          <div
+            key={title}
+            className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+          >
+            <div className={`w-fit rounded-xl p-3 ${color}`}>
+              <Icon size={22} />
             </div>
-          )
-        })}
+            <p className="mt-5 text-sm font-medium text-slate-500">
+              {title}
+            </p>
+            <h2 className="mt-1 text-3xl font-bold text-slate-900">
+              {value}
+            </h2>
+          </div>
+        ))}
       </section>
 
-      {/* Borrowing Table */}
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 p-6">
           <div>
             <h3 className="font-bold text-slate-900">
@@ -168,19 +253,34 @@ function Borrowings() {
             <div className="relative">
               <Search
                 size={17}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
               />
               <input
                 type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search requests..."
                 className="w-56 rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-4 text-sm outline-none focus:border-blue-400"
               />
             </div>
 
-            <button className="flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50">
-              <Filter size={16} />
-              Filter
-            </button>
+            <div className="relative">
+              <Filter
+                size={16}
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+              />
+              <select
+                aria-label="Filter by status"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-4 text-sm text-slate-600"
+              >
+                <option value="All">All Status</option>
+                {Object.keys(statusColors).map((status) => (
+                  <option key={status} value={status}>{status}</option>
+                ))}
+              </select>
+            </div>
           </div>
         </div>
 
@@ -188,104 +288,105 @@ function Borrowings() {
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-400">
               <tr>
-                <th className="px-6 py-4 font-semibold">Request ID</th>
-                <th className="px-6 py-4 font-semibold">Asset</th>
-                <th className="px-6 py-4 font-semibold">Borrower</th>
-                <th className="px-6 py-4 font-semibold">Borrowed Date</th>
-                <th className="px-6 py-4 font-semibold">Due Date</th>
-                <th className="px-6 py-4 font-semibold">Status</th>
-                <th className="px-6 py-4 text-right font-semibold">Action</th>
+                {['Request ID', 'Asset', 'Borrower', 'Borrowed Date', 'Due Date', 'Status', 'Action'].map((heading) => (
+                  <th key={heading} className="whitespace-nowrap px-6 py-4 font-semibold">
+                    {heading}
+                  </th>
+                ))}
               </tr>
             </thead>
-
             <tbody className="divide-y divide-slate-100">
-              {borrowings.map((item) => (
+              {filteredBorrowings.map((item) => (
                 <tr key={item.id} className="transition hover:bg-slate-50">
                   <td className="whitespace-nowrap px-6 py-4 font-semibold text-blue-600">
-                    {item.id}
+                    BRW-{String(item.id).padStart(3, '0')}
                   </td>
 
                   <td className="whitespace-nowrap px-6 py-4">
                     <p className="font-semibold text-slate-800">
-                      {item.asset}
+                      {item.asset?.name ?? '-'}
                     </p>
                     <p className="mt-1 text-xs text-slate-400">
-                      {item.assetCode}
+                      {item.asset?.asset_code ?? '-'}
                     </p>
                   </td>
 
                   <td className="whitespace-nowrap px-6 py-4">
                     <p className="font-medium text-slate-800">
-                      {item.borrower}
+                      {item.user?.name ?? '-'}
                     </p>
                     <p className="mt-1 text-xs text-slate-400">
-                      {item.email}
+                      {item.user?.email ?? '-'}
                     </p>
                   </td>
 
                   <td className="whitespace-nowrap px-6 py-4 text-slate-500">
-                    {item.borrowedAt}
+                    {item.borrowed_at
+                      ? new Date(item.borrowed_at.replace(' ', 'T')).toLocaleDateString('id-ID')
+                      : '—'}
                   </td>
 
                   <td className="whitespace-nowrap px-6 py-4 text-slate-500">
-                    {item.dueDate}
+                    {item.due_date
+                      ? new Date(item.due_date.replace(' ', 'T')).toLocaleDateString('id-ID')
+                      : '-'}
                   </td>
-
                   <td className="whitespace-nowrap px-6 py-4">
                     <span className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
-                      item.status === 'Pending'
-                        ? 'bg-amber-50 text-amber-700'
-                        : item.status === 'Borrowed'
-                          ? 'bg-blue-50 text-blue-700'
-                          : item.status === 'Return Requested'
-                            ? 'bg-violet-50 text-violet-700'
-                            : item.status === 'Returned'
-                              ? 'bg-emerald-50 text-emerald-700'
-                              : 'bg-red-50 text-red-700'
+                      statusColors[formatStatus(item.status)] ?? 'bg-slate-100 text-slate-700'
                     }`}>
-                      {item.status}
+                      <span className="h-2 w-2 rounded-full bg-current" />
+                      {formatStatus(item.status)}
                     </span>
                   </td>
-
-                  <td className="whitespace-nowrap px-6 py-4 text-right">
-                    <button className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">
-                      <MoreHorizontal size={19} />
-                    </button>
+                  <td className="whitespace-nowrap px-6 py-4">
+                    {item.status === 'pending' ? (
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => updateStatus(item.id, 'approve')}
+                          disabled={isUpdating}
+                          className="flex items-center gap-1 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          <Check size={15} /> {isUpdating ? 'Processing...' : 'Approve'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => updateStatus(item.id, 'reject')}
+                          className="flex items-center gap-1 rounded-lg bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          <X size={15} /> {isUpdating ? 'Processing...' : 'Reject'}
+                        </button>
+                      </div>
+                    ) : item.status === 'return_requested' ? (
+                      <button
+                        type="button"
+                        onClick={() => updateStatus(item.id, 'confirm-return')}
+                        className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100 disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        {isUpdating ? 'Processing...' : 'Confirm Return'}
+                      </button>
+                    ) : (
+                      <span className="text-slate-400">—</span>
+                    )}
                   </td>
                 </tr>
               ))}
+
+              {filteredBorrowings.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="px-6 py-12 text-center text-slate-400">
+                    No requests found. Try another search or filter.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
 
-        {/* Pagination */}
-        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 px-6 py-4">
-          <p className="text-sm text-slate-500">
-            Showing <span className="font-semibold text-slate-700">1–6</span> of{' '}
-            <span className="font-semibold text-slate-700">156</span> requests
-          </p>
-
-          <div className="flex items-center gap-2">
-            <button className="rounded-lg border border-slate-200 p-2 text-slate-400 hover:bg-slate-50">
-              <ChevronLeft size={17} />
-            </button>
-
-            <button className="h-9 w-9 rounded-lg bg-blue-600 text-sm font-semibold text-white">
-              1
-            </button>
-
-            <button className="h-9 w-9 rounded-lg text-sm text-slate-600 hover:bg-slate-100">
-              2
-            </button>
-
-            <button className="h-9 w-9 rounded-lg text-sm text-slate-600 hover:bg-slate-100">
-              3
-            </button>
-
-            <button className="rounded-lg border border-slate-200 p-2 text-slate-500 hover:bg-slate-50">
-              <ChevronRight size={17} />
-            </button>
-          </div>
+        <div className="border-t border-slate-100 px-6 py-4 text-sm text-slate-500">
+          Showing <span className="font-semibold text-slate-700">{filteredBorrowings.length}</span>
+          {' '}of <span className="font-semibold text-slate-700">{borrowings.length}</span> requests
         </div>
       </section>
     </div>
@@ -293,4 +394,3 @@ function Borrowings() {
 }
 
 export default Borrowings
-

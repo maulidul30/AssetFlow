@@ -57,10 +57,18 @@ class BorrowingController extends Controller
     // Melihat daftar peminjaman milik user yang login
     public function index(Request $request)
     {
-        $borrowings = Borrowing::with(['asset', 'approver', 'returnVerifier'])
-            ->where('user_id', $request->user()->id)
-            ->latest()
-            ->get();
+        $query = Borrowing::with([
+            'asset',
+            'user',
+            'approver',
+            'returnVerifier',
+        ])->latest();
+
+        if ($request->user()->role !== 'admin') {
+            $query->where('user_id', $request->user()->id);
+        }
+
+        $borrowings = $query->get();
 
         return response()->json([
             'success' => true,

@@ -2,6 +2,7 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 
 import Login from './pages/Login'
+import Register from './pages/Register'
 import AdminLayout from './layouts/AdminLayout'
 
 import Dashboard from './pages/admin/Dashboard'
@@ -15,6 +16,7 @@ function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<Login />} />
+        <Route path="/register" element={<Register />} />
 
         <Route element={<AdminLayout />}>
           <Route path="/dashboard" element={<Dashboard />} />
